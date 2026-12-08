@@ -33,6 +33,7 @@ require dirname( __DIR__ ) . '/includes/scanner-block.php';
 require dirname( __DIR__ ) . '/includes/update-policy.php';
 require dirname( __DIR__ ) . '/includes/health.php';
 require dirname( __DIR__ ) . '/includes/two-factor.php';
+require dirname( __DIR__ ) . '/includes/hardening.php';
 
 $fails = 0;
 function t( $label, $ok ) {
@@ -127,6 +128,46 @@ t( 'nonce hash via reflection', 'h:{"user_id":1,"expiration":5,"key":"k"}' === t
 foreach ( array( '0.7.3' => false, '0.8.0' => true, '0.9.1' => true, '0.16.0-beta.1' => true, '0.17.0-beta1' => false, '0.17.0' => false, '0.18.0' => false ) as $v => $want ) {
 	t( "nonce guard range $v", $want === ( version_compare( $v, '0.8.0', '>=' ) && version_compare( $v, '0.17.0-dev', '<' ) ) );
 }
+
+// Random post redirects (WordPress 7.2): the switch, and saved rules that
+// still point /random/ somewhere. Rule shapes as WP_Rewrite::random_rewrite_rules() builds them.
+$random_rules = array(
+	'random/?$'                => 'index.php?random=1',
+	'random/author/([^/]+)/?$' => 'index.php?author_name=$matches[1]&random=1',
+	'random/category/(.+?)/?$' => 'index.php?category_name=$matches[1]&random=1',
+	'random/book/?$'           => 'index.php?post_type=book&random=1',
+);
+$other_rules = array(
+	'randomness/?$'            => 'index.php?pagename=randomness',
+	'x/?$'                     => 'index.php?random=10',
+	'y/?$'                     => 'index.php?random=1&paged=2',
+	'(.?.+?)(?:/([0-9]+))?/?$' => 'index.php?pagename=$matches[1]&page=$matches[2]',
+);
+$all_rules = array_merge( $random_rules, $other_rules );
+t( 'random: only random rules dropped, others kept in order', $other_rules === tg_security_without_random_rules( $all_rules ) );
+t( 'random: switch turns redirects off', false === tg_security_random_redirect( true ) );
+$GLOBALS['tg_test_options']['rewrite_rules'] = $all_rules;
+tg_security_remove_random_rules();
+t( 'random: saved rules untouched before WordPress 7.2', $all_rules === get_option( 'rewrite_rules' ) );
+function wp_is_random_content_redirect_enabled() {
+	return (bool) apply_filters( 'wp_enable_random_content_redirect', true );
+}
+$GLOBALS['tg_test_filters']['wp_enable_random_content_redirect'] = 'tg_security_random_redirect';
+$GLOBALS['wp_rewrite'] = (object) array( 'rules' => $all_rules );
+tg_security_remove_random_rules();
+t( 'random: saved random rules removed', $other_rules === get_option( 'rewrite_rules' ) );
+t( 'random: loaded rules updated too', $other_rules === $GLOBALS['wp_rewrite']->rules );
+$GLOBALS['tg_test_options']['rewrite_rules'] = '';
+tg_security_remove_random_rules();
+t( 'random: empty rules left for WordPress to rebuild', '' === get_option( 'rewrite_rules' ) );
+$GLOBALS['tg_test_filters']['tg_security_feature_enabled'] = function ( $on, $feature ) {
+	return 'random_redirect' === $feature ? false : $on;
+};
+t( 'random: feature switch leaves redirects on', true === tg_security_random_redirect( true ) );
+$GLOBALS['tg_test_options']['rewrite_rules'] = $all_rules;
+tg_security_remove_random_rules();
+t( 'random: feature switch keeps saved rules', $all_rules === get_option( 'rewrite_rules' ) );
+unset( $GLOBALS['tg_test_filters']['tg_security_feature_enabled'], $GLOBALS['tg_test_filters']['wp_enable_random_content_redirect'], $GLOBALS['tg_test_options']['rewrite_rules'], $GLOBALS['wp_rewrite'] );
 
 echo $fails ? "\n$fails FAILED\n" : "\nall passed\n";
 exit( $fails ? 1 : 0 );

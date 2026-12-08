@@ -7,7 +7,8 @@
  *   REST endpoint or the users sitemap;
  * - the default role for new registrations can't be one that manages the
  *   site or other people's content;
- * - no WordPress version in the generator tag.
+ * - no WordPress version in the generator tag;
+ * - no random post redirects (/random/ and ?random, WordPress 7.2+).
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -160,4 +161,60 @@ function tg_security_safe_default_role( $role ) {
 
 function tg_security_hide_generator( $generator ) {
 	return tg_security_enabled( 'hide_version' ) ? '' : $generator;
+}
+
+/**
+ * WordPress 7.2 sends /random/, /random/category/<term>/ and ?random on any
+ * archive to a random post. Every hit runs an uncached query to pick one, and
+ * the URLs exist on every site whether it wants them or not, so it is off.
+ */
+function tg_security_random_redirect( $enabled ) {
+	return tg_security_enabled( 'random_redirect' ) ? false : $enabled;
+}
+
+/**
+ * Rewrite rules saved while random redirects were on still map /random/ to
+ * the blog home page, and WordPress keeps them until something else changes
+ * the rules. Once every plugin has registered its rules, the saved random
+ * rules are taken out and the rest saved unchanged. After that one write
+ * there is nothing left to remove.
+ */
+function tg_security_remove_random_rules() {
+	if ( ! function_exists( 'wp_is_random_content_redirect_enabled' ) || wp_is_random_content_redirect_enabled() ) {
+		return;
+	}
+
+	$rules = get_option( 'rewrite_rules' );
+
+	if ( ! is_array( $rules ) ) {
+		return;
+	}
+
+	$kept = tg_security_without_random_rules( $rules );
+
+	if ( count( $kept ) === count( $rules ) ) {
+		return;
+	}
+
+	update_option( 'rewrite_rules', $kept );
+
+	global $wp_rewrite;
+
+	if ( isset( $wp_rewrite ) && is_array( $wp_rewrite->rules ) ) {
+		$wp_rewrite->rules = $kept;
+	}
+}
+
+/**
+ * Rewrite rules minus the ones WordPress 7.2 adds for random redirects: their
+ * query always ends in random=1.
+ */
+function tg_security_without_random_rules( $rules ) {
+	foreach ( $rules as $regex => $query ) {
+		if ( is_string( $query ) && false !== strpos( $query, 'random=1' ) && preg_match( '/[?&]random=1$/', $query ) ) {
+			unset( $rules[ $regex ] );
+		}
+	}
+
+	return $rules;
 }

@@ -17,7 +17,7 @@ if ( defined( 'TG_SECURITY_VERSION' ) ) {
 	return;
 }
 
-define( 'TG_SECURITY_VERSION', '1.0.3' );
+define( 'TG_SECURITY_VERSION', '1.0.4' );
 define( 'TG_SECURITY_DIR', __DIR__ . '/' );
 
 require TG_SECURITY_DIR . 'includes/common.php';
@@ -79,6 +79,8 @@ add_filter( 'wp_sitemaps_add_provider', 'tg_security_no_user_sitemap', 10, 2 );
 add_filter( 'option_default_role', 'tg_security_safe_default_role' );
 add_filter( 'the_generator', 'tg_security_hide_generator' );
 add_filter( 'wp_headers', 'tg_security_remove_pingback_header' );
+add_filter( 'wp_enable_random_content_redirect', 'tg_security_random_redirect', PHP_INT_MAX );
+add_action( 'wp_loaded', 'tg_security_remove_random_rules', PHP_INT_MAX );
 
 // Security headers.
 add_action( 'send_headers', 'tg_security_front_headers' );

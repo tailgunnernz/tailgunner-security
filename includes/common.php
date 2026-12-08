@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * Features: option_guard, acf_guard, scanner_block, update_policy,
  * two_factor, two_factor_nonce, xmlrpc, file_editor, user_enumeration, default_role,
- * hide_version, headers, mail_log, health.
+ * hide_version, random_redirect, headers, mail_log, health.
  */
 function tg_security_enabled( $feature ) {
 	return (bool) apply_filters( 'tg_security_feature_enabled', true, $feature );
